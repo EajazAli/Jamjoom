@@ -27,6 +27,14 @@
   }, true);
 
   function bail() { root.classList.remove('js', 'is-preloading', 'is-entering'); }
+  /* The element a URL's #fragment names, or null. A fragment that is not a
+     valid selector (tracking codes appended after the #, odd ids) must not
+     throw, because it is evaluated during boot. */
+  function hashTarget() {
+    if (!location.hash || location.hash.length < 2) return null;
+    try { return document.getElementById(decodeURIComponent(location.hash.slice(1))) || document.querySelector(location.hash); }
+    catch (e) { return null; }
+  }
   window.__jppReady = true;
 
   /* ---------- Things that work with or without the motion libraries ---------- */
@@ -80,8 +88,8 @@
   fontsOrTimeout.then(function () {
     boot(function () {
       initScrollMotion();
-      if (location.hash && $(location.hash)) {
-        setTimeout(function () { ScrollTrigger.refresh(); scrollToTarget(location.hash, true); }, 60);
+      if (hashTarget()) {
+        setTimeout(function () { ScrollTrigger.refresh(); scrollToTarget(hashTarget(), true); }, 60);
       }
     });
   });
@@ -113,7 +121,7 @@
         lockScroll(false);
         // The jump to a #section requested during boot happened while scrolling
         // was still locked, so it was ignored: make it now that it can land.
-        if (location.hash && $(location.hash)) scrollToTarget(location.hash, true);
+        if (hashTarget()) scrollToTarget(hashTarget(), true);
         try { sessionStorage.setItem('jpp-seen', '1'); } catch (e) { /* private mode */ }
       }
     });
