@@ -33,6 +33,7 @@
   initClock();
   initVideos();
   initLightbox();
+  initBenefits();
 
   if (!hasLibs || reduced) {
     bail();
@@ -110,6 +111,9 @@
       onComplete: function () {
         root.classList.remove('is-preloading');
         lockScroll(false);
+        // The jump to a #section requested during boot happened while scrolling
+        // was still locked, so it was ignored: make it now that it can land.
+        if (location.hash && $(location.hash)) scrollToTarget(location.hash, true);
         try { sessionStorage.setItem('jpp-seen', '1'); } catch (e) { /* private mode */ }
       }
     });
@@ -739,4 +743,76 @@
     tick();
     setInterval(tick, 15000);
   }
+  /* ---------- Colour page: customer benefits selector ----------
+     A list of commitments and one colour plate that shows the selected one.
+     Content, not decoration, so it runs with or without the motion libraries.
+     Below 900px the CSS turns the same markup into an accordion. */
+  function initBenefits() {
+    $$('[data-bnf]').forEach(function (rootEl) {
+      var items = $$('.bnf__item', rootEl);
+      if (!items.length) return;
+      var tabs = items.map(function (it) { return $('.bnf__tab', it); });
+      var plate = $('.bnf__plate', rootEl);
+      var num = $('.bnf__num', rootEl);
+      var title = $('.bnf__copy h3', rootEl);
+      var text = $('.bnf__copy p', rootEl);
+      var meter = $('.bnf__meter', rootEl);
+      var DOTS = ['var(--c)', 'var(--m)', 'var(--y)', 'var(--paper)'];
+      var PLATES = [['var(--c)', 'var(--ink)'], ['var(--m)', '#fff'], ['var(--y)', 'var(--ink)'], ['var(--ink-3)', 'var(--paper)']];
+      var current = -1;
+
+      items.forEach(function (it, i) { it.style.setProperty('--dot', DOTS[i % 4]); });
+      meter.innerHTML = items.map(function () { return '<span></span>'; }).join('');
+      var bars = $$('span', meter);
+
+      function select(i, focus) {
+        if (i === current) return;
+        current = i;
+        items.forEach(function (it, k) {
+          var on = k === i;
+          it.classList.toggle('is-on', on);
+          tabs[k].setAttribute('aria-selected', on ? 'true' : 'false');
+          tabs[k].setAttribute('aria-expanded', on ? 'true' : 'false');
+          tabs[k].tabIndex = on ? 0 : -1;
+        });
+        bars.forEach(function (b, k) { b.className = k === i ? 'is-on' : (k < i ? 'is-past' : ''); });
+        var p = PLATES[i % 4];
+        plate.classList.add('is-swapping');
+        void plate.offsetWidth;                          // restart the colour flood
+        plate.style.setProperty('--plate', p[0]);
+        plate.style.setProperty('--plate-fg', p[1]);
+        num.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
+        title.textContent = $('.bnf__tab b', items[i]).textContent;
+        text.textContent = $('.bnf__body p', items[i]).textContent;
+        plate.setAttribute('aria-labelledby', tabs[i].id);
+        requestAnimationFrame(function () { plate.classList.remove('is-swapping'); });
+        if (focus) tabs[i].focus();
+      }
+
+      var fwd = isRTL ? 'ArrowLeft' : 'ArrowRight', back = isRTL ? 'ArrowRight' : 'ArrowLeft';
+      // Hover previews a row, but only when the mouse itself moves. When the
+      // page scrolls under a resting pointer the browser re-targets hover to
+      // whichever row slides beneath it; reacting to that made the selection
+      // race through every item as a visitor scrolled past the list.
+      var lastX = null, lastY = null;
+      document.addEventListener('pointermove', function (e) { lastX = e.clientX; lastY = e.clientY; }, { passive: true });
+      tabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { select(i); });
+        if (finePointer) t.addEventListener('pointermove', function (e) {
+          if (e.pointerType !== 'mouse' || (e.clientX === lastX && e.clientY === lastY)) return;
+          select(i);
+        });
+        t.addEventListener('keydown', function (e) {
+          var step = e.key === 'ArrowDown' || e.key === fwd ? 1 : (e.key === 'ArrowUp' || e.key === back ? -1 : 0);
+          if (e.key === 'Home') { e.preventDefault(); select(0, true); }
+          else if (e.key === 'End') { e.preventDefault(); select(items.length - 1, true); }
+          else if (step) { e.preventDefault(); select((i + step + items.length) % items.length, true); }
+        });
+      });
+      $('[data-bnf-prev]', rootEl).addEventListener('click', function () { select((current - 1 + items.length) % items.length); });
+      $('[data-bnf-next]', rootEl).addEventListener('click', function () { select((current + 1) % items.length); });
+      select(0);
+    });
+  }
+
 })();
